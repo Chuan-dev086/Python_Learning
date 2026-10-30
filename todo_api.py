@@ -2,82 +2,94 @@ import json
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
-# Create a FastAPI application instance.
 app = FastAPI()
-
-# Set the name of the JSON file used to store tasks.
 FILE_NAME = "todos.json"
 
 
-# Load the task list from the JSON file.
-def load_todos():
-    try:
-        # Open the file in read mode with UTF-8 encoding.
-        with open(FILE_NAME, "r", encoding="utf-8") as file:
-            # Convert the JSON data into a Python list.
-            return json.load(file)
-    except FileNotFoundError:
-        # Return an empty list if the file does not exist.
-        return []
-
-
-# Save the task list to the JSON file.
-def save_todos(todo_list):
-    # Open the file in write mode.
-    # Create the file if it does not exist, or overwrite it if it does.
-    with open(FILE_NAME, "w", encoding="utf-8") as file:
-        # Convert the Python list into JSON and write it to the file.
-        # Keep non-ASCII characters readable and use four-space indentation.
-        json.dump(todo_list, file, ensure_ascii=False, indent=4)
-
-
-# Define the expected structure of the request body for adding a task.
+# ==========================================
+# 数据模型 (Pydantic)
+# ==========================================
+# 接收前端传来的数据（只需要任务名字）
 class TaskItem(BaseModel):
     task: str
 
 
-# Handle GET requests to retrieve all tasks.
+# 接收前端传来的更新数据（只需要完成状态）
+class TaskUpdate(BaseModel):
+    is_done: bool
+
+
+# ==========================================
+# 辅助函数
+# ==========================================
+def load_todos():
+    try:
+        with open(FILE_NAME, "r", encoding="utf-8") as file:
+            return json.load(file)
+    except FileNotFoundError:
+        return []
+
+
+def save_todos(todo_list):
+    with open(FILE_NAME, "w", encoding="utf-8") as file:
+        json.dump(todo_list, file, indent=4, ensure_ascii=False)
+
+
+# ==========================================
+# API 接口
+# ==========================================
+
+
+# 1. 获取所有任务
 @app.get("/todos")
 def get_todos():
-    # Load the existing tasks from the file.
-    current_todos = load_todos()
-
-    # Return the tasks in a JSON response.
-    return {"todos": current_todos}
+    return {"todos": load_todos()}
 
 
-# Handle POST requests to add a new task.
+# 2. 添加新任务 (注意这里生成 id 的逻辑)
 @app.post("/todos")
 def add_todo(item: TaskItem):
-    # Load the existing tasks.
     current_todos = load_todos()
 
-    # Add the task from the request body to the list.
-    current_todos.append(item.task)
+    # 生成新任务的 ID：如果列表为空从 1 开始，否则在最大 ID 的基础上 +1
+    new_id = 1
+    if len(current_todos) > 0:
+        # 找出当前列表里最大的 id，然后加 1
+        new_id = max(todo["id"] for todo in current_todos) + 1
 
-    # Save the updated list to the file.
+    # 构建新的字典对象
+    new_task = {"id": new_id, "task": item.task, "is_done": False}  # 默认未完成
+
+    current_todos.append(new_task)
     save_todos(current_todos)
-
-    # Return a success message and the updated task list.
-    return {"message": "Task added successfully", "current_list": current_todos}
+    return {"message": "Task added", "new_task": new_task}
 
 
-# Handle DELETE requests to remove a task by its name.
-@app.delete("/todos/{task_name}")
-def delete_todo(task_name: str):
-    # Load the existing tasks.
+# 3. 标记任务完成/未完成 (PATCH 请求用于部分更新)
+@app.patch("/todos/{task_id}")
+def update_todo_status(task_id: int, update_data: TaskUpdate):
     current_todos = load_todos()
 
-    # Check whether the requested task exists.
-    if task_name in current_todos:
-        # Remove the first matching task from the list.
-        current_todos.remove(task_name)
+    for todo in current_todos:
+        if todo["id"] == task_id:
+            todo["is_done"] = update_data.is_done
+            save_todos(current_todos)
+            return {"message": "Task updated", "task": todo}
 
-        # Save the updated list to the file.
-        save_todos(current_todos)
+    # 如果循环完了都没找到这个 id
+    raise HTTPException(status_code=404, detail="Task not found")
 
-        # Return a success message.
-        return {"message": f"Task '{task_name}' deleted"}
-    else:
-        # Return a 404 error if the task cannot be found.
-        raise HTTPException(status_code=404, detail="Task Not Found")
+
+# 4. 根据 ID 删除任务
+@app.delete("/todos/{task_id}")
+def delete_todo(task_id: int):
+    current_todos = load_todos()
+
+    # 找出 id 匹配的那个任务
+    for todo in current_todos:
+        if todo["id"] == task_id:
+            current_todos.remove(todo)
+            save_todos(current_todos)
+            return {"message": f"Task {task_id} deleted"}
+
+    raise HTTPException(status_code=404, detail="Task not found")
