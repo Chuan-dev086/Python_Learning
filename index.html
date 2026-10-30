@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>My TODOLIST</title>
+    <style>
+      body {
+        font-family: sans-serif;
+        max-width: 500px;
+        margin: 50px auto;
+        background-color: #f4f4f9;
+      }
+      .input-group {
+        display: flex;
+        gap: 10px;
+        margin-bottom: 20px;
+      }
+      input {
+        flex: 1;
+        padding: 10px;
+        font-size: 16px;
+        border: 1px solid #ccc;
+        border-radius: 5px;
+      }
+      button {
+        padding: 10px 20px;
+        font-size: 16px;
+        background-color: #007bff;
+        color: white;
+        border: none;
+        border-radius: 5px;
+        cursor: pointer;
+      }
+      button:hover {
+        background-color: #0056b3;
+      }
+      ul {
+        list-style: none;
+        padding: 0;
+      }
+      li {
+        background: white;
+        padding: 15px;
+        margin-bottom: 10px;
+        border-radius: 5px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+      }
+      .done {
+        text-decoration: line-through;
+        color: #888;
+      }
+      .task-text {
+        cursor: pointer;
+        flex: 1;
+      }
+      .delete-btn {
+        background-color: #dc3545;
+        padding: 5px 10px;
+        font-size: 14px;
+      }
+    </style>
+  </head>
+  <body>
+    <h2>My Tasks (To-DoList)</h2>
+    <div class="input-group">
+      <input type="text" id="taskInput" placeholder="Enter new task..." />
+      <button onclick="addTask()">Add Task</button>
+    </div>
+
+    <ul id="taskList"></ul>
+
+    <script>
+      // API Address
+      const API_URL = "http://127.0.0.1:8000/todos";
+
+      //   get tasks list
+      async function fetchTasks() {
+        const response = await fetch(API_URL);
+        const data = await response.json();
+        const taskList = document.getElementById("taskList");
+        taskList.innerHTML = ""; // clear the list before adding new items
+
+        data.todos.forEach((todo) => {
+          const li = document.createElement("li");
+
+          //   create span for task text
+          const span = document.createElement("span");
+          span.className = "task-text" + (todo.is_done ? " done" : "");
+          span.innerText = todo.task;
+          span.onclick = () => toggleTask(todo.id, todo.is_done);
+
+          // delete button for each task
+          const delBtn = document.createElement("button");
+          delBtn.innerText = "Delete";
+          delBtn.className = "delete-btn";
+          delBtn.onclick = () => deleteTask(todo.id);
+
+          li.appendChild(span);
+          li.appendChild(delBtn);
+          taskList.appendChild(li);
+        });
+      }
+
+      // 2. Add new task
+      async function addTask() {
+        const input = document.getElementById("taskInput");
+        const taskName = input.value.trim();
+        if (!taskName) return;
+
+        // send POST request to add new task
+        await fetch(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ task: taskName }),
+        });
+
+        input.value = ""; // Clear input field
+        fetchTasks(); // Refresh the task list
+      }
+
+      // 3. Toggle task completion status
+      async function toggleTask(id, currentStatus) {
+        // send PATCH request to toggle task status
+        await fetch(`${API_URL}/${id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ is_done: !currentStatus }),
+        });
+        fetchTasks(); // Refresh the task list
+      }
+
+      // 4. Delete task
+      async function deleteTask(id) {
+        //  send DELETE request to remove task
+        await fetch(`${API_URL}/${id}`, { method: "DELETE" });
+        fetchTasks(); //    Refresh the task list
+      }
+
+      //    Initial fetch to populate the task list when the page loads
+      fetchTasks();
+    </script>
+  </body>
+</html>
